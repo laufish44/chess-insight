@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Chess Insight</title>
+  <link rel="stylesheet" href="css/app.css">
+  <style>
+    html, body { background: var(--surface); }
+    body { padding: 12px; font-size: 13px; }
+    .ph { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .ph img { width: 22px; height: 22px; }
+    .summary-grid .big { font-size: 20px; }
+    .movelist { max-height: 220px; }
+  </style>
+</head>
+<body>
+  <div class="ph"><img src="icons/icon48.png" alt=""><b>Chess Insight</b><span class="spacer"></span>
+    <button class="btn small" id="open"></button><button class="btn small icon" id="hide">✕</button></div>
+  <div id="root"></div>
+  <script type="module" src="src/panel/panel.js"></script>
+</body>
+</html>

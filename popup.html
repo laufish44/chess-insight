@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Chess Insight</title>
+  <link rel="stylesheet" href="css/app.css">
+  <style>
+    body { width: 360px; padding: 14px; }
+    .ph { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-weight: 700; font-size: 15px; }
+    .ph img { width: 24px; height: 24px; }
+    .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
+    .tile .value { font-size: 20px; }
+    .g { display: flex; gap: 8px; align-items: center; padding: 5px 4px; border-radius: 6px; cursor: pointer; }
+    .g:hover { background: var(--surface-2); }
+  </style>
+</head>
+<body>
+  <div class="ph"><img src="icons/icon48.png" alt="">Chess Insight</div>
+  <div id="root"></div>
+  <script type="module" src="src/popup/popup.js"></script>
+</body>
+</html>

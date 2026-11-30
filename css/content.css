@@ -1,0 +1,25 @@
+/* Chess Insight – styles injected into chess.com (finished games only) */
+.ci-panel {
+  position: fixed; top: 70px; right: 12px; width: 340px; height: calc(100vh - 90px); max-height: 760px;
+  border: none; border-radius: 12px; box-shadow: 0 10px 40px rgba(0,0,0,.45); z-index: 2147483000; background: #1a1a19;
+}
+.ci-toggle {
+  position: fixed; top: 22px; right: 12px; width: 38px; height: 38px; border-radius: 50%; border: none; cursor: pointer;
+  background: #2a78d6; color: #fff; font-size: 20px; z-index: 2147483001; box-shadow: 0 4px 14px rgba(0,0,0,.35);
+}
+.ci-overlay { position: fixed; pointer-events: none; z-index: 2147482000; display: none; }
+.ci-badge {
+  position: absolute; width: 6.4%; height: 6.4%; min-width: 18px; min-height: 18px; border-radius: 50%; border: 2px solid #fff;
+  color: #fff; font: 800 12px/1 system-ui, "Segoe UI", sans-serif; display: none; align-items: center; justify-content: center;
+  box-shadow: 0 2px 6px rgba(0,0,0,.35);
+}
+.ci-evalbar { position: absolute; left: -22px; top: 0; width: 16px; height: 100%; background: #403d39; border-radius: 3px; overflow: hidden; display: none; }
+.ci-evalbar .ci-fill { position: absolute; bottom: 0; left: 0; right: 0; background: #f4f3ef; transition: height .3s; }
+.ci-evalbar.ci-flipped .ci-fill { top: 0; bottom: auto; }
+.ci-evalbar .ci-ev { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%) rotate(-90deg); font: 700 9px system-ui, sans-serif; color: #888; text-align: center; white-space: nowrap; }
+.ci-lock {
+  position: fixed; bottom: 16px; right: 16px; background: #302e2b; color: #fff; padding: 10px 14px; border-radius: 10px;
+  font: 600 13px system-ui, "Segoe UI", sans-serif; z-index: 2147483000; box-shadow: 0 6px 20px rgba(0,0,0,.4); cursor: pointer; max-width: 360px;
+}
+.ci-lock.ci-min { max-width: 38px; overflow: hidden; white-space: nowrap; opacity: .75; }
+.ci-archive-btn { margin-left: 6px; border: none; border-radius: 6px; background: #2a78d6; color: #fff; cursor: pointer; font-size: 12px; padding: 2px 6px; }
