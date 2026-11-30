@@ -46,7 +46,9 @@ export function summaryTable(a, names, opts = {}) {
     h('div', { class: 'lab', title: t('estHint') }, t('estRating'), ' ⓘ'), h('div', { class: 'v' }, h('b', {}, sw.estRating ?? '–')), h('div', { class: 'v' }, h('b', {}, sb.estRating ?? '–')),
     h('div', { class: 'lab' }, t('acpl')), h('div', { class: 'v' }, fmtNum(sw.acpl, 0)), h('div', { class: 'v' }, fmtNum(sb.acpl, 0)),
   ];
-  if (opts.ccAccuracy) rows.push(h('div', { class: 'lab' }, t('ccAccuracy')), h('div', { class: 'v muted' }, fmtNum(opts.ccAccuracy.w, 1)), h('div', { class: 'v muted' }, fmtNum(opts.ccAccuracy.b, 1)));
+  const ccAcc = opts.ccReview ? { w: opts.ccReview.w?.accuracy, b: opts.ccReview.b?.accuracy } : opts.ccAccuracy;
+  if (ccAcc) rows.push(h('div', { class: 'lab' }, t('ccAccuracy')), h('div', { class: 'v muted' }, fmtNum(ccAcc.w, 1)), h('div', { class: 'v muted' }, fmtNum(ccAcc.b, 1)));
+  if (opts.ccReview?.w?.gameRating != null) rows.push(h('div', { class: 'lab' }, t('ccGameRating')), h('div', { class: 'v muted' }, opts.ccReview.w.gameRating), h('div', { class: 'v muted' }, opts.ccReview.b?.gameRating ?? '–'));
   for (const cls of CLASS_ORDER) {
     const w = sw.counts[cls] || 0, b = sb.counts[cls] || 0;
     if (!w && !b && (cls === 'forced' || cls === 'miss')) continue;

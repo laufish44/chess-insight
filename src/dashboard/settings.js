@@ -4,6 +4,7 @@ import { t, fmtNum } from '../lib/i18n.js';
 import { db, resetSettings, storageEstimate, DEFAULT_SETTINGS } from '../lib/storage.js';
 import { BOARD_THEMES, PIECE_SETS } from '../lib/board.js';
 import { defaultThreads } from '../lib/engine.js';
+import { calibrationStatus } from '../lib/calibration.js';
 import { gamesFor } from '../lib/chesscom.js';
 import { myAccuracy } from '../lib/stats.js';
 import { updateSettings, addAccount, setActiveUser, app as appState } from './main.js';
@@ -75,6 +76,8 @@ export async function render(root, params, app) {
         setting(t('brilliantMinSac'), num(st.brilliantMinSac, v => save({ brilliantMinSac: v }), 1, 9)),
         h('button', { class: 'btn small', style: { marginTop: '8px' }, onclick: () => save({ thresholds: DEFAULT_SETTINGS.thresholds, greatGap: DEFAULT_SETTINGS.greatGap, brilliantMinSac: DEFAULT_SETTINGS.brilliantMinSac }) }, '↺ Default')),
 
+      await calibCard(),
+
       updateCard(),
 
       h('div', { class: 'card' }, h('h2', {}, t('data')),
@@ -87,6 +90,13 @@ export async function render(root, params, app) {
           h('button', { class: 'btn danger', onclick: async () => { if (confirm(t('confirmClear'))) { await db.clear('analyses'); await db.clear('puzzles'); toast(t('saved')); } } }, t('clearAnalyses')),
           h('button', { class: 'btn danger', onclick: async () => { if (confirm(t('confirmClear'))) { for (const s of ['games', 'analyses', 'puzzles', 'cache']) await db.clear(s); toast(t('saved')); } } }, t('clearAll')),
           h('button', { class: 'btn', onclick: async () => { appState.settings = await resetSettings(); await updateSettings({}); draw(); } }, t('resetSettings')))));
+  }
+
+  async function calibCard() {
+    const { model, reviews } = await calibrationStatus();
+    return h('div', { class: 'card' }, h('h2', {}, t('calibTitle')),
+      h('p', { class: 'muted' }, t('calibInfo', { n: reviews })),
+      h('div', { class: 'small' }, t('calibModel', { a: fmtNum(model.a, 1), W: Math.round(model.W), L: Math.round(model.L) })));
   }
 
   function updateCard() {

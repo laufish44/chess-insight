@@ -5,7 +5,7 @@ import { classifyMove, moveAccuracy, gameAccuracy, estimateRating, BAD_CLASSES }
 import { PRESETS } from './engine.js';
 import { loadOpenings, lookup } from './openings.js';
 
-export const ANALYSIS_VERSION = 6;
+export const ANALYSIS_VERSION = 8;
 
 /**
  * Evaluate one position. opts: {depth, movetime, multipv}. `depth` may also be passed as a
@@ -93,7 +93,7 @@ export async function analyzeGame(game, engine, settings, { onProgress, signal }
     return r;
   });
   plies.forEach((p, i) => finalizePly(p, plies[i - 1], game, settings));
-  return summarize(game, plies, wins, preset.depth);
+  return summarize(game, plies, wins, preset.depth, settings.grModel);
 }
 
 export { evalPosition };
@@ -127,6 +127,12 @@ export function enrichPly(p, before, after, prev, inBook, settings, i) {
     const bestWasMate = bestEv.mate != null && (color === 'w' ? bestEv.mate > 0 : bestEv.mate < 0);
     const afterEv = after.lines[0].ev;
     const playedKeepsMate = after.terminal === 'mate' || (afterEv.mate != null && (color === 'w' ? afterEv.mate > 0 : afterEv.mate < 0));
+    const mateFor = (ev, c) => (ev?.mate && (c === 'w' ? ev.mate > 0 : ev.mate < 0) ? Math.abs(ev.mate) : null);
+    const opp = color === 'w' ? 'b' : 'w';
+    const bestMateIn = mateFor(bestEv, color);
+    const afterMateIn = after.terminal === 'mate' ? 0 : mateFor(afterEv, color);
+    // the move lets the opponent force mate, which was not the case before
+    const allowsMate = mateFor(afterEv, opp) != null && mateFor(bestEv, opp) == null;
 
     return {
       ...p,
@@ -142,7 +148,7 @@ export function enrichPly(p, before, after, prev, inBook, settings, i) {
       legalCount: before.legal,
       isBest, sacrifice, isRecapture,
       book: book ? { eco: book.eco, name: book.name } : null,
-      bestWasMate, playedKeepsMate,
+      bestWasMate, playedKeepsMate, bestMateIn, afterMateIn, allowsMate,
       phase: phaseOf(p.fenBefore, i + 1),
       cpLoss: Math.max(0, color === 'w' ? evalToCp(bestEv) - evalToCp(afterEv) : evalToCp(afterEv) - evalToCp(bestEv)),
     };
@@ -156,6 +162,7 @@ export function finalizePly(p, prevPly, game, settings) {
       winBefore: p.winBefore, winAfter: p.winAfter, winSecond: p.winSecond,
       sacrifice: p.sacrifice, isRecapture: p.isRecapture, oppPrevLoss: prevLoss,
       bestWasMate: p.bestWasMate, playedKeepsMate: p.playedKeepsMate,
+      bestMateIn: p.bestMateIn, afterMateIn: p.afterMateIn, allowsMate: p.allowsMate,
     }, settings);
     p.cls = cls;
     p.loss = loss;
@@ -165,8 +172,15 @@ export function finalizePly(p, prevPly, game, settings) {
     return p;
 }
 
+export function resultFor(result, color) {
+  if (result === '1-0') return color === 'w' ? 'win' : 'loss';
+  if (result === '0-1') return color === 'b' ? 'win' : 'loss';
+  if (result === '1/2-1/2') return 'draw';
+  return null;
+}
+
 /** Summary per colour + key moments. wins = white win chance per position (plies+1). */
-export function summarize(game, plies, wins, depth) {
+export function summarize(game, plies, wins, depth, grModel) {
   const acc = gameAccuracy(wins, plies);
   const summary = {};
   for (const color of ['w', 'b']) {
@@ -186,7 +200,8 @@ export function summarize(game, plies, wins, depth) {
       acpl,
       counts,
       phases,
-      estRating: estimateRating(acpl, acc[color], mine.length, +(game.headers?.[color === 'w' ? 'WhiteElo' : 'BlackElo']) || 0),
+      estRating: estimateRating(acpl, acc[color], mine.length,
+        +(game.headers?.[color === 'w' ? 'WhiteElo' : 'BlackElo']) || 0, resultFor(game.headers?.Result, color), grModel),
       avgTime: times.length ? times.reduce((a, b) => a + b, 0) / times.length : null,
       moves: mine.length,
     };

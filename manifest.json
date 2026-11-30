@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Chess Insight",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Analyse your finished chess.com games with Stockfish 19: move classifications, accuracy, statistics, training.",
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": {

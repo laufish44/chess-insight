@@ -76,33 +76,39 @@ export function classifyMove(ctx, settings) {
   if (ctx.legalCount === 1) return { cls: 'forced', loss };
   if (ctx.isBook) return { cls: 'book', loss };
 
-  const nearBest = ctx.isBest || loss <= 0.5;
-  if (nearBest || loss <= th.excellent) {
-    // Brilliant: a sound sacrifice, not already completely winning, not a simple recapture.
-    if (ctx.sacrifice && !ctx.isRecapture && ctx.winBefore < 95 && ctx.winAfter >= 45 && loss <= th.excellent) {
-      return { cls: 'brilliant', loss };
-    }
-    if (nearBest) {
-      // Great: the only move that keeps the evaluation (big gap to the second best),
-      // or the move that punishes the opponent's mistake.
-      if (ctx.winSecond != null && !ctx.isRecapture && ctx.winAfter >= 40 && ctx.winBefore < 90 &&
-          (ctx.winBefore - ctx.winSecond) >= settings.greatGap) {
-        return { cls: 'great', loss };
-      }
-      return { cls: 'best', loss };
-    }
-    return { cls: 'excellent', loss };
-  }
-  if (loss <= th.good) return { cls: 'good', loss };
+  // The rules below were fitted to 190 moves of real chess.com Game Reviews
+  // (exact class 62 %, at most one class off 89 %; see tools/calibration/).
 
-  let cls = loss <= th.inaccuracy ? 'inaccuracy' : loss <= th.mistake ? 'mistake' : 'blunder';
-  // Miss: the opponent just made a mistake and we failed to exploit it, but our
-  // position is still fine afterwards (if it became bad, it stays a mistake/blunder).
-  const missedMate = ctx.bestWasMate && !ctx.playedKeepsMate && ctx.winAfter >= 50;
-  if ((ctx.oppPrevLoss != null && ctx.oppPrevLoss >= th.inaccuracy && ctx.winAfter >= 40 && cls !== 'inaccuracy') ||
-      (missedMate && cls !== 'inaccuracy')) {
-    cls = 'miss';
+  // Missed a short mate (mate in 1-2 on the board): a Miss even if the move still wins or
+  // mates more slowly (e.g. Ra6 instead of Qa6#, or a mate in 5 instead of mate in 1).
+  if (ctx.bestMateIn != null && ctx.bestMateIn <= 2 && !ctx.isBest &&
+      (ctx.afterMateIn == null || ctx.afterMateIn >= ctx.bestMateIn + 1)) {
+    return { cls: 'miss', loss };
   }
+
+  let cls;
+  // Brilliant: a sound sacrifice, not already completely winning, not a simple recapture.
+  if (ctx.sacrifice && !ctx.isRecapture && ctx.winBefore < 95 && ctx.winAfter >= 45 && loss <= th.excellent) {
+    return { cls: 'brilliant', loss };
+  }
+  if (ctx.isBest) {
+    // Great: the only move that keeps the evaluation (big gap to the second best).
+    if (ctx.winSecond != null && !ctx.isRecapture && ctx.winAfter >= 40 && ctx.winBefore < 90 &&
+        (ctx.winBefore - ctx.winSecond) >= settings.greatGap) return { cls: 'great', loss };
+    cls = 'best';   // "Best" = exactly the engine's move; equally good alternatives are "Excellent"
+  } else if (loss <= th.excellent) cls = 'excellent';
+  else if (loss <= th.good) cls = 'good';
+  else if (loss <= th.inaccuracy) cls = 'inaccuracy';
+  else if (loss <= th.mistake) cls = 'mistake';
+  else cls = 'blunder';
+
+  // Allowing a forced mate is at least a Mistake, even in an already lost position.
+  if (ctx.allowsMate && ['best', 'excellent', 'good', 'inaccuracy'].includes(cls)) cls = 'mistake';
+
+  // Miss: the opponent's previous move was an error and this move does not exploit it,
+  // while the position is still fine afterwards.
+  if (ctx.oppPrevLoss != null && ctx.oppPrevLoss >= 5 && ['inaccuracy', 'mistake', 'blunder'].includes(cls) &&
+      ctx.winAfter >= 40 && !ctx.allowsMate) cls = 'miss';
   return { cls, loss };
 }
 
@@ -112,8 +118,9 @@ export function classifyMove(ctx, settings) {
  */
 export function moveAccuracy(winBefore, winAfter) {
   const diff = Math.max(0, winBefore - winAfter);
-  // offset +4.5: zero mean bias against chess.com with the "normal" preset (+3 → -2.8, +6 → +3.2)
-  const raw = 103.1668100711649 * Math.exp(-0.06 * diff) - 3.166924740191411 + 4.5;
+  // decay 0.08 / offset +8: best fit to 44 chess.com accuracies with the "normal" preset
+  // (mean absolute error 5.9 points, no bias; lichess original: 0.0435 / +1)
+  const raw = 103.1668100711649 * Math.exp(-0.08 * diff) - 3.166924740191411 + 8;
   return Math.max(0, Math.min(100, raw));
 }
 
@@ -152,18 +159,27 @@ export function gameAccuracy(wins, plies, startColor = 'w') {
   return res;
 }
 
+/** Default Game-Rating model, fitted to chess.com reviews; refined by auto-calibration. */
+export const DEFAULT_GR_MODEL = { a: 10, W: 635, L: 120, n: 0 };
+
 /**
- * Rough "game rating" estimate from average centipawn loss and accuracy.
- * This is a heuristic fit; chess.com's own Game Rating formula is not public.
+ * "Game rating" estimate. chess.com's formula is not public; its Game Ratings depend strongly on
+ * the result (winners ~+600, losers ~-120 around their rating at similar accuracy) and on accuracy.
+ * Model: rating + a * (accuracy - 75) + (win ? W : loss ? -L : 0). The parameters are refined from
+ * every chess.com review the user opens (see calibration.js).
  */
-export function estimateRating(acpl, accuracy, moves, ownRating) {
-  if (acpl == null || accuracy == null) return null;
-  const fromAcpl = 3000 * Math.exp(-0.016 * acpl);          // 10 ~ 2550, 30 ~ 1850, 60 ~ 1150
-  const fromAcc = 100 + Math.max(0, accuracy - 40) * 40;    // 70% ~ 1300, 85% ~ 1900, 95% ~ 2300
-  let est = 0.6 * fromAcpl + 0.4 * fromAcc;
-  // A single game says little: anchor on the player's real rating when known
-  // (keeps a 300-rated player's good game from being reported as 2400).
-  if (ownRating > 0) est = 0.55 * est + 0.45 * ownRating;
-  else if (moves < 15) est = 0.6 * est + 0.4 * 1500;       // short games: pull toward the middle
-  return Math.round(Math.max(100, Math.min(3200, est)) / 25) * 25;
+export function estimateRating(acpl, accuracy, moves, ownRating, result, model = DEFAULT_GR_MODEL) {
+  if (accuracy == null) return null;
+  model = model || DEFAULT_GR_MODEL;
+  let est;
+  if (ownRating > 0) {
+    est = ownRating + model.a * (accuracy - 75) + (result === 'win' ? model.W : result === 'loss' ? -model.L : 0);
+  } else {
+    // no rating known (PGN import / local game): accuracy/ACPL heuristic
+    const fromAcpl = 3000 * Math.exp(-0.016 * (acpl ?? 60));
+    const fromAcc = 100 + Math.max(0, accuracy - 40) * 40;
+    est = 0.6 * fromAcpl + 0.4 * fromAcc;
+    if (moves < 15) est = 0.6 * est + 0.4 * 1500;
+  }
+  return Math.round(Math.max(100, Math.min(3200, est)) / 50) * 50;   // chess.com shows steps of 50
 }

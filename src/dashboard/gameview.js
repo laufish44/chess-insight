@@ -9,6 +9,7 @@ import { toWhite, winChance, pvToSan, toPgn, Chess } from '../lib/chessutil.js';
 import { CLASSES, BAD_CLASSES } from '../lib/classify.js';
 import { findGame } from '../lib/chesscom.js';
 import { parseGameRecord, getAnalysis, analyzeRecord } from '../lib/service.js';
+import { getReview } from '../lib/calibration.js';
 import { lineChart } from '../lib/charts.js';
 import { clsChip, explanationText, summaryTable, evalGraph, movelistGrid, moveNumber } from '../lib/present.js';
 import { updateSettings } from './main.js';
@@ -37,6 +38,7 @@ export async function render(root, [id], app) {
 
   const parsed = parseGameRecord(g);
   let a = await getAnalysis(g.id);
+  const ccReview = await getReview(g.id);   // chess.com's own review numbers, if the user opened it there
   const names = { w: g.white?.username || parsed.headers.White || t('white'), b: g.black?.username || parsed.headers.Black || t('black') };
   const ratings = { w: g.white?.rating || parsed.headers.WhiteElo, b: g.black?.rating || parsed.headers.BlackElo };
   const myColor = g.userColor || 'w';
@@ -324,7 +326,7 @@ export async function render(root, [id], app) {
       a.opening ? h('div', { class: 'muted small', style: { marginBottom: '8px' } }, `📖 ${a.opening.eco} · ${a.opening.name}`) : null,
       graphEl,
       h('div', { style: { height: '12px' } }),
-      summaryTable(a, names, { ccAccuracy: g.ccAccuracy }),
+      summaryTable(a, names, { ccAccuracy: g.ccAccuracy, ccReview }),
       moments.length ? h('h3', { style: { marginTop: '16px' } }, t('keyMoments')) : null, ...moments,
       h('div', { class: 'row', style: { marginTop: '16px' } }, ...exportButtons()),
       h('div', { class: 'muted small', style: { marginTop: '10px' } }, `${a.engine} · ${t('depth', { d: a.depth })} · ${t('estHint')}`));

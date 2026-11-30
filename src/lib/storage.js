@@ -25,7 +25,9 @@ export const DEFAULT_SETTINGS = {
   ccPanel: true,
   ccArchiveButtons: true,
   // classification thresholds (expected-points loss in %)
-  thresholds: { excellent: 2, good: 5, inaccuracy: 10, mistake: 20 },
+  thresholds: { excellent: 3, good: 5, inaccuracy: 10, mistake: 20 },
+  grModel: null,            // Game-Rating model fitted from the user's chess.com reviews (calibration.js)
+  settingsVersion: 2,
   greatGap: 15,
   brilliantMinSac: 2,
   // local friend mode
@@ -46,6 +48,11 @@ export async function getSettings() {
   let stored = {};
   if (hasChromeStorage) stored = (await chrome.storage.local.get('settings')).settings || {};
   else try { stored = JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch { stored = {}; }
+  // v2: classification thresholds re-fitted to chess.com reviews → reset stored copies once
+  if ((stored.settingsVersion || 1) < 2) {
+    delete stored.thresholds; delete stored.greatGap;
+    stored.settingsVersion = 2;
+  }
   cache = { ...DEFAULT_SETTINGS, ...stored, thresholds: { ...DEFAULT_SETTINGS.thresholds, ...(stored.thresholds || {}) } };
   return cache;
 }

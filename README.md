@@ -46,10 +46,17 @@ No server, no account, no tracking: everything runs in your browser.
 - Several Stockfish instances analyse positions in parallel (about 4–6× faster on multi-core CPUs)
 - Shallow search for book positions, second-best line only where it matters, time cap per position
 
-**Calibration**
-- Accuracy is calibrated against chess.com's own published accuracies (from the API) on real games:
-  mean absolute difference about 9.7 → 7 points, no systematic bias. Calibrated on games rated 100–400;
-  chess.com's exact method is not public, so single games can still differ noticeably.
+**Calibration against chess.com** (chess.com's exact formulas are not public; everything here is fitted)
+- Move classes fitted to 190 moves from real chess.com Game Reviews: 60–62 % identical class,
+  ~89 % at most one class off (almost all remaining differences are Best ↔ Excellent). Rules learned:
+  "Best" only for the engine's move, allowing a forced mate is at least a Mistake, missing a mate in 1–2
+  is a Miss even if you still win, failing to punish the opponent's error is a Miss.
+- Accuracy fitted to 44 chess.com accuracies: mean absolute difference ~6 points (was 9.7), no bias.
+- Game Rating: chess.com's depends strongly on the result. Model: rating + a·(accuracy − 75) + W on a
+  win − L on a loss. **Auto-calibration:** whenever you open a chess.com Game Review of a finished game,
+  the extension reads its accuracy and game rating, shows them next to its own numbers and refits a, W, L.
+- Calibrated on games rated 100–400 (the author's range); other rating ranges may differ more.
+- Data: `tools/calibration/reviews.json`.
 
 **Statistics**
 - Rating history per time control, accuracy over time (rolling average)

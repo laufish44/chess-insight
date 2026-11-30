@@ -63,7 +63,7 @@
     const u = parseUrl();
     if (!u) { teardown(); return; }
     const id = `cc-${u.kind}-${u.gid}`;
-    if (current?.id === id && current.finished) { trackPly(); positionOverlay(); return; }
+    if (current?.id === id && current.finished) { trackPly(); positionOverlay(); maybeSendReview(); return; }
     const data = await fetchGame(u.kind, u.gid);
     let finished = false;
     if (data) finished = data.game.isFinished === true;
@@ -166,6 +166,34 @@
     }
     const node = [...document.querySelectorAll(`[data-node="0-${ply - 1}"] .node-highlight-content, [data-node="0-${ply - 1}"]`)].find(visible);
     if (node) { node.click(); node.scrollIntoView({ block: 'nearest' }); }
+  }
+
+  // ------------------------------------------------------------------ chess.com review → calibration
+  let reviewSentFor = null;
+  /** Read chess.com's Game Review summary (columns: White, Black) if it is on screen. */
+  function readReviewSummary() {
+    const t = document.body?.innerText || '';
+    const grab = label => {
+      const m = t.match(new RegExp(`(?:^|\\n)(?:${label})\\n([\\d.,]+)\\n([\\d.,]+)(?:\\n|$)`));
+      return m ? [parseFloat(m[1].replace(',', '.')), parseFloat(m[2].replace(',', '.'))] : null;
+    };
+    const acc = grab('Accuracy|Genauigkeit');
+    const gr = grab('Game Rating|Spielwertung|Partiebewertung|Spiel-Rating');
+    if (!acc || !gr) return null;
+    const labels = { brilliant: 'Brilliant|Brillant', great: 'Great|Stark|Großartig', book: 'Book|Theorie|Buch', best: 'Best|Bester',
+      excellent: 'Excellent|Exzellent|Ausgezeichnet', good: 'Good|Gut', inaccuracy: 'Inaccuracy|Ungenauigkeit',
+      mistake: 'Mistake|Fehler', miss: 'Miss|Verpasst', blunder: 'Blunder|Patzer' };
+    const cw = {}, cb = {};
+    for (const [k, lab] of Object.entries(labels)) { const v = grab(lab); if (v) { cw[k] = v[0]; cb[k] = v[1]; } }
+    return { w: { accuracy: acc[0], gameRating: gr[0], counts: cw }, b: { accuracy: acc[1], gameRating: gr[1], counts: cb } };
+  }
+
+  function maybeSendReview() {
+    if (!current?.finished || reviewSentFor === current.id || !frameReady) return;
+    const review = readReviewSummary();
+    if (!review) return;
+    reviewSentFor = current.id;
+    post({ type: 'ci-ccreview', id: current.id, review });
   }
 
   function buildGameMessage() {

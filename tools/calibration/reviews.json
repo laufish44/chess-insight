@@ -1,0 +1,17 @@
+{
+  "_note": "chess.com Game Review results used to calibrate Chess Insight (read from the user's own reviews).",
+  "games": [
+    {
+      "id": "cc-live-188127574246",
+      "white": { "name": "laufish44", "rating": 286, "accuracy": 74.7, "gameRating": 100, "result": "loss" },
+      "black": { "name": "Siuuuwutuwjr", "rating": 317, "accuracy": 79.4, "gameRating": 1000, "result": "win" },
+      "labels": ["book move","last book move","excellent","best","best","good","best","good","good","good","excellent","best","best","best","best","inaccuracy","best","inaccuracy","blunder","great move","best","blunder","miss","blunder","great move","excellent","best","excellent","blunder","great move","best","mistake","blunder","best","blunder","best","forced","excellent","excellent","excellent","excellent","best","mistake","best","excellent","excellent","excellent","excellent","excellent","best","mistake","excellent","mistake","excellent","best","best","excellent","excellent","mistake","excellent","good","excellent","excellent","miss","mistake","miss","mistake","miss","inaccuracy","excellent","forced","miss","mistake","best","good","good","best","best","best","best","excellent","excellent","excellent","excellent","best","excellent","best","best","excellent","best","excellent","excellent","best","best","excellent","best","excellent","best","excellent","best","excellent","excellent","excellent","excellent","best","excellent","best","best","mistake","best","forced","miss","forced","best","inaccuracy","miss","best","best","mistake","miss","mistake","good","best","best","forced","excellent","forced","excellent","best","excellent","excellent","miss"]
+    },
+    {
+      "id": "cc-live-188064764926",
+      "white": { "name": "Flight_Chess", "rating": 285, "accuracy": 77.4, "gameRating": 250, "result": "loss" },
+      "black": { "name": "laufish44", "rating": 294, "accuracy": 92.6, "gameRating": 1050, "result": "win" },
+      "labels": ["book move","book move","book move","book move","book move","book move","last book move","inaccuracy","best","inaccuracy","miss","excellent","best","best","blunder","great move","mistake","best","inaccuracy","best","best","excellent","excellent","excellent","best","best","forced","best","best","best","excellent","excellent","best","best","excellent","excellent","excellent","best","excellent","excellent","mistake","best","mistake","excellent","good","excellent","mistake","excellent","forced","best","best","excellent","best","best","forced","best","forced","best"]
+    }
+  ]
+}

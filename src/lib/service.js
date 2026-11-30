@@ -2,7 +2,8 @@
 // puzzle generation from own mistakes.
 import { db, getSettings } from './storage.js';
 import { parsePgn, buildGame } from './chessutil.js';
-import { analyzeGame, ANALYSIS_VERSION } from './analyzer.js';
+import { analyzeGame, ANALYSIS_VERSION, resultFor } from './analyzer.js';
+import { estimateRating } from './classify.js';
 import { EnginePool, defaultThreads } from './engine.js';
 import { normUser } from './chesscom.js';
 
@@ -23,7 +24,16 @@ export function parseGameRecord(g) {
 
 export async function getAnalysis(id) {
   const a = await db.get('analyses', id);
-  return a && a.version === ANALYSIS_VERSION ? a : null;
+  if (!a || a.version !== ANALYSIS_VERSION) return null;
+  // Game Rating uses the current (auto-calibrated) model, so recompute it on read
+  const st = await getSettings();
+  for (const c of ['w', 'b']) {
+    const s = a.summary?.[c];
+    if (!s) continue;
+    s.estRating = estimateRating(s.acpl, s.accuracy, s.moves,
+      +(a.headers?.[c === 'w' ? 'WhiteElo' : 'BlackElo']) || 0, resultFor(a.headers?.Result, c), st.grModel);
+  }
+  return a;
 }
 
 export async function analyzeRecord(g, { onProgress, signal, force } = {}) {

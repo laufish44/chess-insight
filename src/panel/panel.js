@@ -8,10 +8,11 @@ import { buildGame, toPgn, START_FEN, Chess } from '../lib/chessutil.js';
 import { analyzeRecord, getAnalysis } from '../lib/service.js';
 import { clsChip, explanationText, summaryTable, evalGraph, movelistGrid, moveNumber } from '../lib/present.js';
 import { CLASSES, iconSvg } from '../lib/classify.js';
+import { getReview, saveReview, refitModel } from '../lib/calibration.js';
 
 const PARENT = 'https://www.chess.com';
 const root = $('#root');
-let st, analysis = null, gameId = null, names = { w: '', b: '' }, graph = null, curPly = null;
+let st, analysis = null, gameId = null, names = { w: '', b: '' }, graph = null, curPly = null, ccReview = null;
 
 function send(msg) { parent.postMessage(msg, PARENT); }
 
@@ -34,6 +35,23 @@ function onMessage(e) {
   const m = e.data || {};
   if (m.type === 'ci-game') handleGame(m);
   else if (m.type === 'ci-ply' && analysis) showPly(m.ply);
+  else if (m.type === 'ci-ccreview') handleReview(m);
+}
+
+/** chess.com's own review summary of this (finished) game: store it, recalibrate, show it. */
+async function handleReview(m) {
+  if (!m.id || !validReview(m.review)) return;
+  await saveReview(m.id, m.review);
+  if (m.id === gameId && analysis) {
+    analysis = await getAnalysis(gameId);   // estRating recomputed with the new model
+    ccReview = m.review;
+    renderReport();
+  }
+}
+
+function validReview(r) {
+  const ok = s => s && (s.accuracy == null || (s.accuracy >= 0 && s.accuracy <= 100)) && (s.gameRating == null || (s.gameRating >= 0 && s.gameRating <= 4000));
+  return !!(r && ok(r.w) && ok(r.b));
 }
 
 function recordFromMessage(m) {
@@ -83,6 +101,9 @@ async function handleGame(m) {
     analysis = await analyzeRecord(rec, { onProgress: (d, n) => { const p = Math.round((d / n) * 100); bar.style.width = p + '%'; txt.textContent = t('analyzingGame', { p }); } });
   }
   if (gameId !== m.id) return;
+  // a chess.com review of this game may have arrived before our analysis was ready
+  ccReview = await getReview(rec.id);
+  if (ccReview) { await refitModel(); analysis = await getAnalysis(rec.id); }
   send({
     type: 'ci-analysis', id: m.id,
     startWin: analysis.startWin,
@@ -119,7 +140,7 @@ function renderReport() {
     h('div', { id: 'cur', class: 'move-info', style: { marginBottom: '10px' } }),
     graph,
     h('div', { style: { height: '10px' } }),
-    summaryTable(analysis, names),
+    summaryTable(analysis, names, { ccReview }),
     h('h3', { style: { marginTop: '12px' } }, t('moves')),
     movelistGrid(analysis, { cur: curPly, onPick: pick }));
   showPly(curPly ?? analysis.plies.length);
