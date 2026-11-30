@@ -13,19 +13,15 @@
   let current = null;      // { id, kind, finished, data }
   let frame = null, frameReady = false, pendingMsg = null;
   let plyData = null;      // [{ply, to, from, cls, color, symbol, whiteWin, ev}]
-  let overlay = null, badge = null, evalbar = null, lockNote = null;
+  let overlay = null, badge = null, evalbar = null, arrows = null, caption = null, lockNote = null;
   let lastPly = -1;
   let pollTimer = null;
   let collapsed = false;
 
-  const CLS = {
-    brilliant: ['#1baca6', '!!'], great: ['#5c8bb0', '!'], best: ['#81b64c', '★'], excellent: ['#81b64c', '✓'], good: ['#77915f', '✓'],
-    book: ['#a88865', 'B'], forced: ['#97a2ab', '→'], inaccuracy: ['#f7c631', '?!'], mistake: ['#ffa459', '?'], miss: ['#ff7769', '✗'], blunder: ['#fa412d', '??'],
-  };
 
   function loadSettings() {
     return new Promise(r => chrome.storage.local.get('settings', v => { settings = Object.assign({
-      ccEnabled: true, ccAutoAnalyze: true, ccOverlayGlyphs: true, ccEvalBar: true, ccPanel: true, ccArchiveButtons: true, lang: 'de',
+      ccEnabled: true, ccAutoAnalyze: true, ccOverlayGlyphs: true, ccEvalBar: true, ccArrows: true, ccPanel: true, ccArchiveButtons: true, lang: 'de',
     }, v.settings || {}); r(settings); }));
   }
   chrome.storage.onChanged.addListener((ch, area) => {
@@ -89,11 +85,21 @@
   function openPanel() {
     if (!current?.finished) return;
     if (!frame) {
+      const wrap = document.createElement('div');
+      wrap.className = 'ci-panel-wrap';
+      const bar = document.createElement('div');
+      bar.className = 'ci-panel-bar';
+      bar.textContent = '⠿ Chess Insight';
+      bar.title = L('Ziehen zum Verschieben', 'Drag to move');
+      const grip = document.createElement('div');
+      grip.className = 'ci-panel-grip';
+      grip.title = L('Ziehen zum Ändern der Größe', 'Drag to resize');
       frame = document.createElement('iframe');
       frame.className = 'ci-panel';
       frame.src = chrome.runtime.getURL('panel.html');
-      frame.allow = '';
-      document.documentElement.append(frame);
+      wrap.append(bar, frame, grip);
+      document.documentElement.append(wrap);
+      makeMovable(wrap, bar, grip);
       const tab = document.createElement('button');
       tab.className = 'ci-toggle';
       tab.textContent = '♟';
@@ -101,10 +107,65 @@
       tab.onclick = () => { collapsed = !collapsed; refreshVisibility(); };
       document.documentElement.append(tab);
       frame._tab = tab;
+      frame._wrap = wrap;
     }
     refreshVisibility();
     const msg = buildGameMessage();
     if (frameReady) post(msg); else pendingMsg = msg;
+  }
+
+  /** Drag the panel by its bar, resize it with the bottom-left grip; remembers the rect. */
+  function makeMovable(wrap, bar, grip) {
+    chrome.storage.local.get('ccPanelRect', v => {
+      const r = v.ccPanelRect;
+      if (r) applyRect(wrap, r);
+    });
+    const start = (e, mode) => {
+      e.preventDefault();
+      const r0 = wrap.getBoundingClientRect();
+      const x0 = e.clientX, y0 = e.clientY;
+      wrap.classList.add('ci-dragging');
+      const move = ev => {
+        const dx = ev.clientX - x0, dy = ev.clientY - y0;
+        if (mode === 'move') applyRect(wrap, { left: r0.left + dx, top: r0.top + dy, width: r0.width, height: r0.height });
+        else applyRect(wrap, { left: r0.left + dx, top: r0.top, width: r0.width - dx, height: r0.height + dy });
+      };
+      const up = () => {
+        wrap.classList.remove('ci-dragging');
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        const r = wrap.getBoundingClientRect();
+        chrome.storage.local.set({ ccPanelRect: { left: r.left, top: r.top, width: r.width, height: r.height } });
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    };
+    bar.addEventListener('pointerdown', e => start(e, 'move'));
+    grip.addEventListener('pointerdown', e => start(e, 'resize'));
+  }
+
+  function applyRect(wrap, r) {
+    const w = Math.max(260, Math.min(window.innerWidth, r.width));
+    const h = Math.max(220, Math.min(window.innerHeight, r.height));
+    const left = Math.max(0, Math.min(window.innerWidth - 80, r.left));
+    const top = Math.max(0, Math.min(window.innerHeight - 40, r.top));
+    Object.assign(wrap.style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px', right: 'auto' });
+  }
+
+  /** Show a given ply on chess.com's own board by clicking its move list (finished games only). */
+  function gotoPly(ply) {
+    if (!current?.finished) return;
+    const visible = el => !!(el && (el.offsetWidth || el.offsetHeight || el.getClientRects().length));
+    if (ply <= 0) {
+      const first = [...document.querySelectorAll('button[aria-label="First Move"], button[aria-label="Erster Zug"], [data-cy="first-move"], .icon-font-chess.chevron-double-left')].find(visible);
+      if (first) { (first.closest('button') || first).click(); return; }
+      const n0 = [...document.querySelectorAll('[data-node="0-0"] .node-highlight-content, [data-node="0-0"]')].find(visible);
+      n0?.click();
+      setTimeout(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37, bubbles: true })), 50);
+      return;
+    }
+    const node = [...document.querySelectorAll(`[data-node="0-${ply - 1}"] .node-highlight-content, [data-node="0-${ply - 1}"]`)].find(visible);
+    if (node) { node.click(); node.scrollIntoView({ block: 'nearest' }); }
   }
 
   function buildGameMessage() {
@@ -146,6 +207,8 @@
       plyData.startWin = m.startWin;
       lastPly = -1;
       trackPly();
+    } else if (m.type === 'ci-goto' && Number.isInteger(m.ply)) {
+      gotoPly(m.ply);
     } else if (m.type === 'ci-hide') {
       collapsed = true; refreshVisibility();
     } else if (m.type === 'ci-open-dashboard') {
@@ -156,7 +219,7 @@
   function refreshVisibility() {
     const on = !!(settings?.ccEnabled && current?.finished);
     if (frame) {
-      frame.style.display = on && settings.ccPanel && !collapsed ? 'block' : 'none';
+      frame._wrap.style.display = on && settings.ccPanel && !collapsed ? 'flex' : 'none';
       frame._tab.style.display = on && settings.ccPanel ? 'block' : 'none';
     }
     if (!on) removeOverlay(); else { lastPly = -1; trackPly(); }
@@ -164,7 +227,7 @@
 
   function teardown() {
     current = null; plyData = null; lastPly = -1;
-    if (frame) { frame._tab.remove(); frame.remove(); frame = null; frameReady = false; }
+    if (frame) { frame._tab.remove(); frame._wrap.remove(); frame = null; frameReady = false; }
     removeOverlay(); hideLock();
   }
 
@@ -210,13 +273,22 @@
     evalbar = document.createElement('div');
     evalbar.className = 'ci-evalbar';
     evalbar.innerHTML = '<div class="ci-fill"></div><div class="ci-ev"></div>';
-    overlay.append(badge, evalbar);
+    arrows = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    arrows.setAttribute('class', 'ci-arrows');
+    arrows.setAttribute('viewBox', '0 0 8 8');
+    arrows.innerHTML = '<defs>' +
+      '<marker id="ci-ah-g" markerWidth="4" markerHeight="4" refX="2.2" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 Z" fill="#3aa64a"/></marker>' +
+      '<marker id="ci-ah-r" markerWidth="4" markerHeight="4" refX="2.2" refY="2" orient="auto"><path d="M0,0 L4,2 L0,4 Z" fill="#e0403a"/></marker>' +
+      '</defs><g></g>';
+    caption = document.createElement('div');
+    caption.className = 'ci-caption';
+    overlay.append(arrows, badge, evalbar, caption);
     document.documentElement.append(overlay);
     window.addEventListener('scroll', positionOverlay, { passive: true });
     window.addEventListener('resize', positionOverlay);
   }
   function removeOverlay() {
-    overlay?.remove(); overlay = null; badge = null; evalbar = null;
+    overlay?.remove(); overlay = null; badge = null; evalbar = null; arrows = null; caption = null;
     window.removeEventListener('scroll', positionOverlay);
     window.removeEventListener('resize', positionOverlay);
   }
@@ -232,28 +304,28 @@
 
   function trackPly() {
     if (!current?.finished || !plyData) return;
-    if (!settings.ccOverlayGlyphs && !settings.ccEvalBar) { removeOverlay(); return; }
+    if (!settings.ccOverlayGlyphs && !settings.ccEvalBar && settings.ccArrows === false) { removeOverlay(); return; }
     const n = displayedPly();
     const ply = n == null ? plyData.length : n;
     ensureOverlay();
     positionOverlay();
-    if (ply === lastPly) return;
+    if (ply === lastPly) { tintSquares(ply > 0 ? plyData[ply - 1] : null); return; }   // chess.com may redraw its highlights
     lastPly = ply;
     if (ply >= 0) post({ type: 'ci-ply', ply });
     const p = ply > 0 ? plyData[ply - 1] : null;
     const b = findBoard();
     const flipped = !!b && (b.classList.contains('flipped') || b.getAttribute('flipped') === 'true');
-    // badge
-    if (p && settings.ccOverlayGlyphs && CLS[p.cls]) {
+    // badge (icon SVG built by the extension panel)
+    if (p && settings.ccOverlayGlyphs && p.icon) {
       const file = p.to.charCodeAt(0) - 97, rank = +p.to[1] - 1;
       const x = flipped ? 7 - file : file, y = flipped ? rank : 7 - rank;
-      badge.style.display = 'flex';
-      badge.style.left = `calc(${(x + 1) * 12.5}% - 3.2%)`;
-      badge.style.top = `calc(${y * 12.5}% - 1.6%)`;
-      badge.style.background = CLS[p.cls][0];
-      badge.textContent = CLS[p.cls][1];
+      badge.style.display = 'block';
+      badge.style.left = `calc(${(x + 1) * 12.5}% - 3.6%)`;
+      badge.style.top = `calc(${y * 12.5}% - 1.4%)`;
+      badge.innerHTML = p.icon;
       badge.title = p.label || p.cls;
     } else badge.style.display = 'none';
+    tintSquares(p);
     // eval bar
     if (settings.ccEvalBar && ply >= 0) {
       const win = p ? p.whiteWin : (plyData.startWin ?? 50);
@@ -262,6 +334,56 @@
       evalbar.querySelector('.ci-fill').style.height = win + '%';
       evalbar.querySelector('.ci-ev').textContent = p ? p.ev : '';
     } else evalbar.style.display = 'none';
+    // arrows: green = what should have been played, red = how the opponent punishes the move
+    const g = arrows.querySelector('g');
+    g.innerHTML = '';
+    const sqXY = sq => {
+      const f = sq.charCodeAt(0) - 97, r = +sq[1] - 1;
+      return flipped ? [7 - f + 0.5, r + 0.5] : [f + 0.5, 7 - r + 0.5];
+    };
+    const arrow = (uci, color, marker) => {
+      if (!uci || uci.length < 4) return;
+      const [x1, y1] = sqXY(uci.slice(0, 2)), [x2, y2] = sqXY(uci.slice(2, 4));
+      const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const ex = x2 - ((x2 - x1) / len) * 0.35, ey = y2 - ((y2 - y1) / len) * 0.35;
+      const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      Object.entries({ x1, y1, x2: ex, y2: ey, stroke: color, 'stroke-width': 0.16, 'stroke-linecap': 'round', opacity: 0.85, 'marker-end': `url(#${marker})` })
+        .forEach(([k, v]) => l.setAttribute(k, v));
+      g.append(l);
+    };
+    if (p && settings.ccArrows !== false) {
+      arrow(p.best, '#3aa64a', 'ci-ah-g');
+      arrow(p.reply, '#e0403a', 'ci-ah-r');
+    }
+    // caption: classification + best move + why
+    if (p && settings.ccArrows !== false && p.text) {
+      caption.style.display = 'block';
+      caption.innerHTML = '';
+      const head = document.createElement('b');
+      const ic = document.createElement('span');
+      ic.className = 'ci-cap-icon';
+      ic.innerHTML = p.icon || '';
+      head.append(ic, document.createTextNode(`${p.san} · ${p.label}`));
+      head.style.color = p.color;
+      const body = document.createElement('div');
+      body.textContent = p.text;
+      caption.append(head, body);
+    } else caption.style.display = 'none';
+  }
+
+  /** Recolour chess.com's own last-move highlight squares in the classification colour. */
+  function tintSquares(p) {
+    const b = findBoard();
+    if (!b) return;
+    for (const el of b.querySelectorAll('.highlight[data-ci-tint]')) {
+      el.style.removeProperty('background-color'); el.style.removeProperty('opacity'); el.removeAttribute('data-ci-tint');
+    }
+    if (!p || !settings.ccOverlayGlyphs || !p.color) return;
+    const cls = sq => `square-${sq.charCodeAt(0) - 96}${sq[1]}`;
+    for (const sq of [p.from, p.to]) {
+      const el = b.querySelector(`.highlight.${cls(sq)}`);
+      if (el) { el.style.setProperty('background-color', p.color, 'important'); el.style.setProperty('opacity', '0.6', 'important'); el.setAttribute('data-ci-tint', '1'); }
+    }
   }
 
   // ------------------------------------------------------------------ archive buttons

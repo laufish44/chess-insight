@@ -3,6 +3,7 @@ import { h, toast, download } from '../lib/util.js';
 import { t, fmtNum } from '../lib/i18n.js';
 import { db, resetSettings, storageEstimate, DEFAULT_SETTINGS } from '../lib/storage.js';
 import { BOARD_THEMES, PIECE_SETS } from '../lib/board.js';
+import { defaultThreads } from '../lib/engine.js';
 import { gamesFor } from '../lib/chesscom.js';
 import { myAccuracy } from '../lib/stats.js';
 import { updateSettings, addAccount, setActiveUser, app as appState } from './main.js';
@@ -31,7 +32,6 @@ export async function render(root, params, app) {
     const input = h('input', { type: 'text', placeholder: t('username') });
     const addBtn = h('button', { class: 'btn primary', onclick: async () => { if (await addAccount(input.value)) { input.value = ''; draw(); } } }, t('addAccount'));
     input.addEventListener('keydown', e => { if (e.key === 'Enter') addBtn.click(); });
-    const multi = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated;
 
     body.replaceChildren(
       h('div', { class: 'card' }, h('h2', {}, 'Accounts'),
@@ -54,7 +54,7 @@ export async function render(root, params, app) {
       h('div', { class: 'card' }, h('h2', {}, t('engineSettings')),
         setting(t('engineDepth'), select('engineDepth', [['fast', t('depthFast')], ['normal', t('depthNormal')], ['deep', t('depthDeep')]])),
         setting(t('engineLines'), select('engineLines', [1, 2, 3, 4, 5].map(n => [n, n]))),
-        setting(t('engineThreads'), num(st.engineThreads, v => save({ engineThreads: v }), 0, 32), t('threadsInfo', { v: multi ? t('yes') : t('no') })),
+        setting(t('engineThreads'), num(st.engineThreads, v => save({ engineThreads: v }), 0, 16), t('threadsInfo', { v: defaultThreads() })),
         h('div', { class: 'small muted', style: { marginTop: '6px' } }, 'Stockfish 19 (lite NNUE, WebAssembly) · GPL-3.0')),
 
       h('div', { class: 'card' }, h('h2', {}, t('ccSettings')),
@@ -64,6 +64,7 @@ export async function render(root, params, app) {
         setting(t('ccPanel'), check('ccPanel')),
         setting(t('ccOverlayGlyphs'), check('ccOverlayGlyphs')),
         setting(t('ccEvalBar'), check('ccEvalBar')),
+        setting(t('ccArrows'), check('ccArrows')),
         setting(t('ccArchiveButtons'), check('ccArchiveButtons'))),
 
       h('div', { class: 'card' }, h('h2', {}, t('classSettings')),
@@ -73,6 +74,8 @@ export async function render(root, params, app) {
         setting(t('greatGap'), num(st.greatGap, v => save({ greatGap: v }))),
         setting(t('brilliantMinSac'), num(st.brilliantMinSac, v => save({ brilliantMinSac: v }), 1, 9)),
         h('button', { class: 'btn small', style: { marginTop: '8px' }, onclick: () => save({ thresholds: DEFAULT_SETTINGS.thresholds, greatGap: DEFAULT_SETTINGS.greatGap, brilliantMinSac: DEFAULT_SETTINGS.brilliantMinSac }) }, '↺ Default')),
+
+      updateCard(),
 
       h('div', { class: 'card' }, h('h2', {}, t('data')),
         est ? h('p', { class: 'muted' }, t('storageUsed', { v: fmtNum(est.usage / 1048576, 1) + ' MB' })) : null,
@@ -84,6 +87,30 @@ export async function render(root, params, app) {
           h('button', { class: 'btn danger', onclick: async () => { if (confirm(t('confirmClear'))) { await db.clear('analyses'); await db.clear('puzzles'); toast(t('saved')); } } }, t('clearAnalyses')),
           h('button', { class: 'btn danger', onclick: async () => { if (confirm(t('confirmClear'))) { for (const s of ['games', 'analyses', 'puzzles', 'cache']) await db.clear(s); toast(t('saved')); } } }, t('clearAll')),
           h('button', { class: 'btn', onclick: async () => { appState.settings = await resetSettings(); await updateSettings({}); draw(); } }, t('resetSettings')))));
+  }
+
+  function updateCard() {
+    const hasChrome = !!globalThis.chrome?.runtime?.getManifest;
+    const version = hasChrome ? chrome.runtime.getManifest().version : 'dev';
+    const status = h('div', { class: 'small muted' });
+    const show = info => {
+      if (!info) { status.textContent = ''; return; }
+      const parts = [t('updateChecked', { d: new Date(info.checked).toLocaleString() })];
+      if (info.available) parts.push(t('updateAvailable', { v: info.latest }));
+      else if (info.latest) parts.push(t('updateCurrent'));
+      if (info.error === 'not-public') parts.push(t('updatePrivate'));
+      else if (info.error) parts.push(info.error);
+      status.textContent = parts.join(' · ');
+    };
+    if (hasChrome) chrome.storage.local.get('updateInfo').then(v => show(v.updateInfo));
+    const cmd = 'powershell -ExecutionPolicy Bypass -File "<Ordner>\\tools\\install-autoupdate.ps1"';
+    return h('div', { class: 'card' }, h('h2', {}, t('updates')),
+      setting(t('versionInstalled'), h('b', {}, 'v' + version)),
+      h('div', { class: 'row', style: { margin: '8px 0' } },
+        h('button', { class: 'btn', disabled: !hasChrome, onclick: async () => { status.textContent = '…'; show(await chrome.runtime.sendMessage({ type: 'check-update' })); } }, '⟳ ' + t('updateCheckNow')),
+        h('a', { class: 'btn', href: 'https://github.com/laufish44/chess-insight/releases/latest', target: '_blank', rel: 'noopener' }, 'GitHub')),
+      status,
+      h('div', { class: 'note', style: { marginTop: '10px' } }, t('updateHowTo'), h('pre', { style: { whiteSpace: 'pre-wrap', margin: '6px 0 0', fontSize: '12px' } }, cmd)));
   }
 
   async function exportBackup() {

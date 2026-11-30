@@ -72,6 +72,8 @@ function renderSide() {
       h('a', { href: `#/${r}`, class: name === r || (name === 'game' && r === 'games') ? 'active' : '' }, h('span', { class: 'ico' }, ico), t(key)))),
     h('a', { href: '#', class: 'small muted', style: { padding: '8px 10px' }, onclick: e => { e.preventDefault(); showShortcuts(); } }, '⌨ ' + t('navHelp')),
     h('div', { class: 'queue', id: 'queue' }),
+    app.update?.available ? h('a', { class: 'update-note', href: '#/settings' }, '↑ ' + t('updateAvailable', { v: app.update.latest })) : null,
+    h('div', { class: 'small muted', style: { padding: '0 10px' } }, 'v' + (globalThis.chrome?.runtime?.getManifest?.().version || 'dev')),
   ].filter(Boolean));
   renderQueue(queueState());
 }
@@ -123,6 +125,10 @@ async function init() {
   applyTheme(app.settings);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(app.settings));
   onQueue(renderQueue);
+  if (globalThis.chrome?.storage?.local) {
+    app.update = (await chrome.storage.local.get('updateInfo')).updateInfo || null;
+    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.updateInfo) { app.update = ch.updateInfo.newValue; renderSide(); } });
+  }
   window.addEventListener('hashchange', route);
   document.addEventListener('keydown', e => {
     if (e.key === '?' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) showShortcuts();

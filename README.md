@@ -37,8 +37,19 @@ No server, no account, no tracking: everything runs in your browser.
 
 **chess.com integration (finished games only)**
 - Detects the end of a game and analyses it right away
-- Side panel with the report, badges and eval bar on the chess.com board while you step through the game
+- Side panel with the report (drag to move, resize from the bottom-left corner); click a move to show it on chess.com
+- On the chess.com board: classification icon, tinted move squares, eval bar, best move (green arrow),
+  the opponent's punishing reply (red arrow) and a short explanation
 - "Analyse" buttons in the game archive
+
+**Speed**
+- Several Stockfish instances analyse positions in parallel (about 4–6× faster on multi-core CPUs)
+- Shallow search for book positions, second-best line only where it matters, time cap per position
+
+**Calibration**
+- Accuracy is calibrated against chess.com's own published accuracies (from the API) on real games:
+  mean absolute difference about 9.7 → 7 points, no systematic bias. Calibrated on games rated 100–400;
+  chess.com's exact method is not public, so single games can still differ noticeably.
 
 **Statistics**
 - Rating history per time control, accuracy over time (rolling average)
@@ -70,6 +81,22 @@ No server, no account, no tracking: everything runs in your browser.
 2. Open `chrome://extensions` and switch on **Developer mode** (top right).
 3. Click **Load unpacked** and select the unzipped folder (the one containing `manifest.json`).
 4. Click the ♟ icon in the toolbar and enter your chess.com username.
+
+### Automatic updates
+
+Chrome does not let an extension outside the Web Store replace its own files, so updates work in two parts:
+
+- The extension checks GitHub every few hours, shows "↑" on its icon when a new release exists,
+  and reloads itself as soon as newer files are in its folder.
+- `tools/update.ps1` downloads the latest release into the folder. Set it up once as a scheduled task
+  (at logon + daily 12:00):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "<extension folder>\tools\install-autoupdate.ps1"
+```
+
+Remove it again with `... install-autoupdate.ps1 -Uninstall`. For a private repository the script uses the
+GitHub CLI (`gh`) login; the extension's own version check only works when the repository is public.
 
 ## Privacy
 

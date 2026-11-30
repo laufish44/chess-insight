@@ -1,7 +1,7 @@
 // Chessground wrapper: themes, piece sets, classification badges, arrows, PNG export.
 import { Chessground } from '../../vendor/chessground/chessground.js';
 import { Chess, legalDests, uciToMove } from './chessutil.js';
-import { badgeSvg, CLASSES } from './classify.js';
+import { badgeSvg, iconSvg, CLASSES } from './classify.js';
 import { h } from './util.js';
 
 export const BOARD_THEMES = {
@@ -109,7 +109,11 @@ export function createBoard(container, opts = {}) {
       redrawShapes();
     },
     setBadge(square, cls) {
-      shapes.badges = square && cls && CLASSES[cls] ? [{ orig: square, customSvg: { html: badgeSvg(cls) } }] : [];
+      const on = !!(square && cls && CLASSES[cls]);
+      shapes.badges = on ? [{ orig: square, customSvg: { html: badgeSvg(cls) } }] : [];
+      // tint the last-move squares in the classification colour (like a game review)
+      if (on) wrap.style.setProperty('--lm', hexAlpha(CLASSES[cls].color, 0.55));
+      else wrap.style.removeProperty('--lm');
       redrawShapes();
     },
     setExtraShapes(list) { shapes.extra = list || []; redrawShapes(); },
@@ -129,6 +133,11 @@ export function createBoard(container, opts = {}) {
   brushes(cg);
   syncMovable();
   return api;
+}
+
+export function hexAlpha(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
 }
 
 function brushes(cg) {
@@ -172,7 +181,7 @@ export async function boardToPng(fen, { size = 640, theme = 'brown', set = 'cbur
   if (lastMove) {
     for (const s of [lastMove.slice(0, 2), lastMove.slice(2, 4)]) {
       const [x, y] = pos(s.charCodeAt(0) - 97, +s[1] - 1);
-      ctx.fillStyle = 'rgba(155,199,0,0.41)';
+      ctx.fillStyle = badge?.cls && CLASSES[badge.cls] ? hexAlpha(CLASSES[badge.cls].color, 0.55) : 'rgba(155,199,0,0.41)';
       ctx.fillRect(x, y, sq, sq);
     }
   }
@@ -194,10 +203,9 @@ export async function boardToPng(fen, { size = 640, theme = 'brown', set = 'cbur
   if (badge?.square && CLASSES[badge.cls]) {
     const s = badge.square;
     const [x, y] = pos(s.charCodeAt(0) - 97, +s[1] - 1);
-    const r = sq * 0.2;
-    ctx.beginPath(); ctx.arc(x + sq - r - 2, y + r + 2, r, 0, Math.PI * 2);
-    ctx.fillStyle = CLASSES[badge.cls].color; ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg(badge.cls).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" '));
+    try { await img.decode(); ctx.drawImage(img, x + sq * 0.58, y + 2, sq * 0.4, sq * 0.4); } catch { /* ignore */ }
   }
   return new Promise(r => c.toBlob(r, 'image/png'));
 }

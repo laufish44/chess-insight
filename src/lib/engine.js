@@ -2,16 +2,23 @@
 // Uses the multi-threaded build when the page is cross-origin isolated,
 // otherwise the single-threaded build.
 
+// Analysis presets: search stops at the depth OR the time limit, whichever comes first.
+export const PRESETS = {
+  fast:   { depth: 10, movetime: 150 },
+  normal: { depth: 14, movetime: 450 },
+  deep:   { depth: 18, movetime: 2000 },
+};
 export const DEPTHS = { fast: 10, normal: 14, deep: 18 };
 
-function engineFile(threads) {
-  const multi = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated && threads > 1;
-  return new URL(`../../engine/stockfish-19-lite${multi ? '' : '-single'}.js`, import.meta.url).href;
+// Always the single-threaded build: parallelism comes from running several engines
+// at once (EnginePool), which needs no cross-origin isolation.
+function engineFile() {
+  return new URL('../../engine/stockfish-19-lite-single.js', import.meta.url).href;
 }
 
 export function defaultThreads() {
   const hc = navigator.hardwareConcurrency || 2;
-  return Math.max(1, Math.min(8, hc - 1));
+  return Math.max(1, Math.min(8, hc - 2));
 }
 
 /** Parse "info ..." line into an object (only the fields we need). */
@@ -40,8 +47,8 @@ export class Engine {
   constructor({ threads = 1, hash = 32 } = {}) {
     this.threads = threads;
     this.hash = hash;
-    this.multiThreaded = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated && threads > 1;
-    this.worker = new Worker(engineFile(threads));
+    this.multiThreaded = false;
+    this.worker = new Worker(engineFile());
     this.listeners = new Set();
     this.queue = Promise.resolve();
     this.worker.onmessage = e => {
@@ -111,7 +118,7 @@ export class Engine {
       this.listeners.add(onLine);
       if (this.currentMultiPV !== multipv) { this.send(`setoption name MultiPV value ${multipv}`); this.currentMultiPV = multipv; }
       this.send(`position fen ${fen}`);
-      this.send(movetime ? `go movetime ${movetime}` : `go depth ${depth}`);
+      this.send(`go${depth ? ` depth ${depth}` : ''}${movetime ? ` movetime ${movetime}` : ''}`);
     }));
   }
 
@@ -158,8 +165,29 @@ export class Engine {
   terminate() { this.worker.terminate(); }
 }
 
-let shared = null;
-export function sharedEngine(threads) {
-  if (!shared) shared = new Engine({ threads: threads || defaultThreads(), hash: 64 });
-  return shared;
+/**
+ * Several single-threaded engines working in parallel. Same analyse()/newGame()
+ * interface as Engine, so the analyser can use either.
+ */
+export class EnginePool {
+  constructor(size = defaultThreads(), { hash = 16 } = {}) {
+    this.engines = Array.from({ length: Math.max(1, size) }, () => new Engine({ threads: 1, hash }));
+    this.free = [...this.engines];
+    this.waiters = [];
+  }
+  get size() { return this.engines.length; }
+  _acquire() {
+    if (this.free.length) return Promise.resolve(this.free.pop());
+    return new Promise(r => this.waiters.push(r));
+  }
+  _release(e) {
+    const w = this.waiters.shift();
+    if (w) w(e); else this.free.push(e);
+  }
+  async analyse(fen, opts) {
+    const e = await this._acquire();
+    try { return await e.analyse(fen, opts); } finally { this._release(e); }
+  }
+  newGame() { return Promise.all(this.engines.map(e => e.newGame())); }
+  terminate() { this.engines.forEach(e => e.terminate()); }
 }

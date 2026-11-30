@@ -131,7 +131,7 @@ export async function render(root, params, app) {
     while (evals.length <= game.plies.length) {
       const i = evals.length;
       const fen = i === 0 ? game.startFen : game.plies[i - 1].fenAfter;
-      const e = await evalPosition(engine, fen, depth, new Map());
+      const e = await evalPosition(engine, fen, { depth, multipv: 2 }, new Map());
       if (token !== evalToken) return;
       evals.push(e);
       if (i > 0) {

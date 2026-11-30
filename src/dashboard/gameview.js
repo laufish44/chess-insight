@@ -225,7 +225,8 @@ export async function render(root, [id], app) {
     renderInfo();
     highlightMove();
     graphEl?.setCurrent?.(state.cur);
-    if (state.variation || state.tab === 'engine' || !a) startLive(fen);
+    // no live engine while the full analysis is running: it would steal CPU from the pool
+    if (state.variation || (state.tab === 'engine' && a)) startLive(fen);
     if (state.showThreats) showThreat(fen);
   }
 

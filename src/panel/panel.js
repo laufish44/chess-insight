@@ -7,7 +7,7 @@ import { decodeTCN, normUser } from '../lib/chesscom.js';
 import { buildGame, toPgn, START_FEN, Chess } from '../lib/chessutil.js';
 import { analyzeRecord, getAnalysis } from '../lib/service.js';
 import { clsChip, explanationText, summaryTable, evalGraph, movelistGrid, moveNumber } from '../lib/present.js';
-import { CLASSES } from '../lib/classify.js';
+import { CLASSES, iconSvg } from '../lib/classify.js';
 
 const PARENT = 'https://www.chess.com';
 const root = $('#root');
@@ -86,20 +86,42 @@ async function handleGame(m) {
   send({
     type: 'ci-analysis', id: m.id,
     startWin: analysis.startWin,
-    plies: analysis.plies.map(p => ({ ply: p.ply, to: p.to, from: p.from, cls: p.cls, color: p.color, whiteWin: p.whiteWin, ev: fmtEval(p.evalAfter), label: t('cls_' + p.cls) })),
+    plies: analysis.plies.map(p => {
+      const noHint = ['book', 'forced'].includes(p.cls);
+      const bad = CLASSES[p.cls] && !CLASSES[p.cls].good;
+      return {
+        ply: p.ply, to: p.to, from: p.from, cls: p.cls, color: p.color, whiteWin: p.whiteWin, ev: fmtEval(p.evalAfter),
+        label: t('cls_' + p.cls), san: `${moveNumber(p)} ${p.san}`,
+        icon: iconSvg(p.cls), color: CLASSES[p.cls]?.color || '#888',
+        best: !noHint && !p.isBest ? p.best : null,          // what should have been played
+        reply: bad ? sanToUci(p.fenAfter, p.replyLine?.[0]) : null, // how the opponent punishes it
+        text: explanationText(p).join(' · '),
+      };
+    }),
   });
   renderReport();
 }
 
+function sanToUci(fen, san) {
+  if (!san) return null;
+  try { const m = new Chess(fen).move(san); return m.from + m.to + (m.promotion || ''); } catch { return null; }
+}
+
+/** Clicking a move in the panel shows it on the chess.com board. */
+function pick(ply) {
+  showPly(ply);
+  send({ type: 'ci-goto', ply });
+}
+
 function renderReport() {
-  graph = evalGraph(analysis, { height: 110, width: 320 });
+  graph = evalGraph(analysis, { height: 110, width: 320, onClick: x => pick(x) });
   root.replaceChildren(
     h('div', { id: 'cur', class: 'move-info', style: { marginBottom: '10px' } }),
     graph,
     h('div', { style: { height: '10px' } }),
     summaryTable(analysis, names),
     h('h3', { style: { marginTop: '12px' } }, t('moves')),
-    movelistGrid(analysis, { cur: curPly, onPick: showPly }));
+    movelistGrid(analysis, { cur: curPly, onPick: pick }));
   showPly(curPly ?? analysis.plies.length);
 }
 

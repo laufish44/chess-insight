@@ -3,15 +3,15 @@
 import { db, getSettings } from './storage.js';
 import { parsePgn, buildGame } from './chessutil.js';
 import { analyzeGame, ANALYSIS_VERSION } from './analyzer.js';
-import { Engine, defaultThreads } from './engine.js';
-import { BAD_CLASSES } from './classify.js';
+import { EnginePool, defaultThreads } from './engine.js';
 import { normUser } from './chesscom.js';
 
 let engine = null;
+/** Shared pool of parallel engines (size = setting "engines", 0 = auto). */
 export async function getEngine() {
   if (!engine) {
     const st = await getSettings();
-    engine = new Engine({ threads: st.engineThreads || defaultThreads(), hash: 64 });
+    engine = new EnginePool(st.engineThreads || defaultThreads(), { hash: 16 });
   }
   return engine;
 }
@@ -115,7 +115,7 @@ async function pump() {
   try {
     await analyzeRecord(g, {
       signal: abort.signal,
-      onProgress: (d, t) => { running.done = d; running.total = t; emit(); },
+      onProgress: (d, t) => { running.done = Math.round(d); running.total = t; emit(); },
     });
     window.dispatchEvent(new CustomEvent('analysis-done', { detail: { id: g.id } }));
   } catch (e) {

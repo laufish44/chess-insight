@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS = {
   ccAutoAnalyze: true,
   ccOverlayGlyphs: true,
   ccEvalBar: true,
+  ccArrows: true,
   ccPanel: true,
   ccArchiveButtons: true,
   // classification thresholds (expected-points loss in %)

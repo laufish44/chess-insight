@@ -5,7 +5,12 @@ export { Chess };
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 export const VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
-/** Win chance (0..100) for White from a white-POV evaluation ({cp}|{mate}). Same curve as lichess. */
+// Logistic slope of the win-chance curve. lichess uses 0.00368208; 1.2x that matched
+// chess.com's published accuracies best on real games (calibration: 42 player-games,
+// mean absolute error 9.7 -> 7.0 points, bias +6.7 -> about 0).
+export const WIN_K = 0.00368208 * 1.2;
+
+/** Win chance (0..100) for White from a white-POV evaluation ({cp}|{mate}). */
 export function winChance(ev) {
   if (!ev) return 50;
   if (ev.mate != null) {
@@ -13,7 +18,7 @@ export function winChance(ev) {
     return m > 0 ? 100 : m < 0 ? 0 : 50;
   }
   const cp = Math.max(-1000, Math.min(1000, ev.cp));
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+  return 50 + 50 * (2 / (1 + Math.exp(-WIN_K * cp)) - 1);
 }
 
 /** Convert an engine score (side-to-move POV) to White POV. */

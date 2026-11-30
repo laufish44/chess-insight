@@ -1,13 +1,13 @@
 // Shared presentation helpers for analysis results (dashboard + chess.com panel).
 import { h, fmtEval } from './util.js';
 import { t, fmtNum } from './i18n.js';
-import { CLASSES, CLASS_ORDER, badgeText } from './classify.js';
+import { CLASSES, CLASS_ORDER, iconSvg } from './classify.js';
 import { lineChart } from './charts.js';
 
 export function clsChip(cls, extra = {}) {
   const c = CLASSES[cls];
   if (!c) return null;
-  return h('span', { class: 'cls', title: t('cls_' + cls), style: { background: c.color }, ...extra }, badgeText(cls));
+  return h('span', { class: 'cls', title: t('cls_' + cls), html: iconSvg(cls), ...extra });
 }
 
 export function moveNumber(p) {

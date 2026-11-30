@@ -2,13 +2,20 @@
 // computes accuracy, ACPL, estimated rating, phases, key moments and error tags.
 import { Chess, winChance, toWhite, evalToCp, materialDiff, phaseOf, playPv, bestCaptureGain, uciToSan, pvToSan } from './chessutil.js';
 import { classifyMove, moveAccuracy, gameAccuracy, estimateRating, BAD_CLASSES } from './classify.js';
-import { DEPTHS } from './engine.js';
+import { PRESETS } from './engine.js';
 import { loadOpenings, lookup } from './openings.js';
 
-export const ANALYSIS_VERSION = 4;
+export const ANALYSIS_VERSION = 6;
 
-async function evalPosition(engine, fen, depth, cache) {
-  if (cache.has(fen)) return cache.get(fen);
+/**
+ * Evaluate one position. opts: {depth, movetime, multipv}. `depth` may also be passed as a
+ * plain number (used by the local play mode).
+ */
+async function evalPosition(engine, fen, opts, cache) {
+  if (typeof opts === 'number') opts = { depth: opts };
+  const multipv = opts.multipv || 1;
+  const key = fen + '|' + multipv;
+  if (cache.has(key)) return cache.get(key);
   const c = new Chess(fen);
   const turn = c.turn();
   const legal = c.moves().length;
@@ -16,12 +23,12 @@ async function evalPosition(engine, fen, depth, cache) {
   if (c.isCheckmate()) res = { terminal: 'mate', legal: 0, lines: [{ ev: { mate: 0, sign: turn === 'w' ? -1 : 1 }, win: turn === 'w' ? 0 : 100, pv: [] }] };
   else if (c.isStalemate() || c.isInsufficientMaterial() || c.isThreefoldRepetition()) res = { terminal: 'draw', legal, lines: [{ ev: { cp: 0 }, win: 50, pv: [] }] };
   else {
-    const r = await engine.analyse(fen, { depth, multipv: Math.min(2, legal) });
+    const r = await engine.analyse(fen, { depth: opts.depth, movetime: opts.movetime, multipv: Math.min(multipv, legal) });
     const lines = r.lines.map(l => { const ev = toWhite(l.score, turn); return { ev, win: winChance(ev), pv: l.pv }; });
     if (!lines.length) lines.push({ ev: { cp: 0 }, win: 50, pv: r.bestmove ? [r.bestmove] : [] });
     res = { legal, lines, best: r.bestmove };
   }
-  cache.set(fen, res);
+  cache.set(key, res);
   return res;
 }
 
@@ -30,19 +37,53 @@ const povWin = (w, color) => (color === 'w' ? w : 100 - w);
 /**
  * game: result of parsePgn/buildGame. Returns an analysis object.
  * onProgress(done, total) is called after every position.
+ *
+ * Speed-ups: positions are evaluated in parallel (EnginePool), book positions get a
+ * shallow search, and the second-best line (needed only for "Great") is computed in a
+ * second pass only where the played move was (nearly) the engine's best.
  */
 export async function analyzeGame(game, engine, settings, { onProgress, signal } = {}) {
   await loadOpenings();
-  const depth = DEPTHS[settings.engineDepth] || DEPTHS.normal;
+  const preset = PRESETS[settings.engineDepth] || PRESETS.normal;
   const fens = [game.startFen, ...game.plies.map(p => p.fenAfter)];
   const cache = new Map();
-  const evals = [];
   await engine.newGame();
-  for (let i = 0; i < fens.length; i++) {
-    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
-    evals.push(await evalPosition(engine, fens[i], depth, cache));
-    onProgress?.(i + 1, fens.length);
-  }
+
+  // book prefix: positions reached by consecutive book moves from the start
+  let bookUntil = 0;
+  for (let i = 1; i < fens.length && lookup(fens[i]); i++) bookUntil = i;
+
+  let done = 0;
+  const total = fens.length;
+  const check = () => { if (signal?.aborted) throw new DOMException('aborted', 'AbortError'); };
+  const optsFor = i => (i < bookUntil ? { depth: 8, movetime: 60 } : preset);
+
+  // pass 1: best line only, all positions in parallel
+  const evals = await Promise.all(fens.map(async (fen, i) => {
+    check();
+    const e = await evalPosition(engine, fen, optsFor(i), cache);
+    onProgress?.(Math.min(total - 1, ++done * 0.85), total);
+    return e;
+  }));
+
+  // pass 2: second-best line where the played move is the engine's choice (candidate for "Great")
+  const need = [];
+  game.plies.forEach((p, i) => {
+    const before = evals[i], after = evals[i + 1];
+    if (i < bookUntil || before.terminal || before.legal < 2) return;
+    const best = before.lines[0].pv[0] || before.best;
+    const loss = povWin(before.lines[0].win, p.color) - povWin(after.lines[0].win, p.color);
+    if (best === p.uci || loss <= 0.5) need.push(i);
+  });
+  let done2 = 0;
+  await Promise.all(need.map(async i => {
+    check();
+    const e2 = await evalPosition(engine, fens[i], { ...preset, multipv: 2 }, cache);
+    // keep pass-1 main line (consistent with the neighbouring ply), add the 2nd line
+    if (e2.lines[1]) evals[i] = { ...evals[i], lines: [evals[i].lines[0], e2.lines[1]] };
+    onProgress?.(Math.min(total - 1, total * 0.85 + (++done2 / need.length) * total * 0.15), total);
+  }));
+  onProgress?.(total, total);
 
   const wins = evals.map(e => e.lines[0].win);
   let inBook = true;
@@ -52,7 +93,7 @@ export async function analyzeGame(game, engine, settings, { onProgress, signal }
     return r;
   });
   plies.forEach((p, i) => finalizePly(p, plies[i - 1], game, settings));
-  return summarize(game, plies, wins, depth);
+  return summarize(game, plies, wins, preset.depth);
 }
 
 export { evalPosition };
@@ -145,7 +186,7 @@ export function summarize(game, plies, wins, depth) {
       acpl,
       counts,
       phases,
-      estRating: estimateRating(acpl, acc[color], mine.length),
+      estRating: estimateRating(acpl, acc[color], mine.length, +(game.headers?.[color === 'w' ? 'WhiteElo' : 'BlackElo']) || 0),
       avgTime: times.length ? times.reduce((a, b) => a + b, 0) / times.length : null,
       moves: mine.length,
     };
