@@ -37,11 +37,12 @@ if ($latest -le $current) { Write-Output "Chess Insight ist aktuell ($current)."
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("chess-insight-update-" + [guid]::NewGuid())
 New-Item -ItemType Directory $tmp | Out-Null
 try {
+  # the folder package is "chess-insight-vX.Y.Z.zip"; "webstore-*.zip" is for the add-on stores
   if ($useGh) {
-    gh release download $tag -R $Repo -p '*.zip' -D $tmp
-    $zip = Get-ChildItem $tmp -Filter *.zip | Select-Object -First 1
+    gh release download $tag -R $Repo -p 'chess-insight-v*.zip' -D $tmp
+    $zip = Get-ChildItem $tmp -Filter 'chess-insight-v*.zip' | Select-Object -First 1
   } else {
-    $asset = $rel.assets | Where-Object { $_.name -like '*.zip' } | Select-Object -First 1
+    $asset = $rel.assets | Where-Object { $_.name -like 'chess-insight-v*.zip' } | Select-Object -First 1
     $zip = Join-Path $tmp $asset.name
     Invoke-WebRequest $asset.browser_download_url -OutFile $zip -Headers @{ 'User-Agent' = 'chess-insight-updater' }
     $zip = Get-Item $zip
@@ -51,7 +52,8 @@ try {
   $src = Join-Path $extract 'chess-insight'
   $newManifest = Get-Content (Join-Path $src 'manifest.json') -Raw | ConvertFrom-Json
   if ($newManifest.name -ne 'Chess Insight') { throw 'Unerwarteter Inhalt im Release-ZIP' }
-  # mirror the release into the extension folder (your games/analyses live in Chrome, not here)
+  # mirror the release into the extension folder (your games/analyses live in the browser, not here;
+  # Chrome, Edge and Opera GX can all load this same folder)
   robocopy $src $Dir /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
   if ($LASTEXITCODE -ge 8) { throw "robocopy fehlgeschlagen ($LASTEXITCODE)" }
   Write-Output "Chess Insight aktualisiert: $current -> $latest"

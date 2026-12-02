@@ -2,7 +2,7 @@
 //  - opens the dashboard on request from the chess.com content script
 //  - auto-update: checks GitHub for a newer release and reloads the extension as soon as
 //    newer files are on disk (the files themselves are fetched by tools/update.ps1,
-//    because Chrome does not let an extension replace its own files).
+//    because Chromium browsers (Chrome, Edge, Opera) do not let an extension replace its own files).
 
 const REPO = 'laufish44/chess-insight';
 const CHECK_MINUTES = 180;

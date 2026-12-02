@@ -1,6 +1,7 @@
 # ♟ Chess Insight
 
-Chrome extension that analyses your **finished** chess.com games locally with **Stockfish 19** (WebAssembly).
+Browser extension for **Chrome, Microsoft Edge, Opera and Opera GX** that analyses your **finished**
+chess.com games locally with **Stockfish 19** (WebAssembly).
 No server, no account, no tracking: everything runs in your browser.
 
 > 🔒 **Fair play:** on chess.com every feature is locked while a game is in progress.
@@ -83,15 +84,42 @@ No server, no account, no tracking: everything runs in your browser.
 
 ## Install (developer mode)
 
-1. Download `chess-insight-v1.0.0.zip` from the [latest release](../../releases/latest) and unzip it
-   (or clone this repository).
-2. Open `chrome://extensions` and switch on **Developer mode** (top right).
-3. Click **Load unpacked** and select the unzipped folder (the one containing `manifest.json`).
-4. Click the ♟ icon in the toolbar and enter your chess.com username.
+The same package works in every Chromium browser (Chrome 110+, Edge, Opera, Opera GX, Brave).
+
+1. Download `chess-insight-vX.Y.Z.zip` from the [latest release](../../releases/latest) and unzip it
+   (or clone this repository). You get a folder `chess-insight` containing `manifest.json`.
+2. Open the extensions page and switch on developer mode:
+
+   | Browser | Extensions page | Developer mode switch |
+   |---|---|---|
+   | Chrome | `chrome://extensions` | top right |
+   | Microsoft Edge | `edge://extensions` | left sidebar, bottom |
+   | Opera / Opera GX | `opera://extensions` | top right |
+
+3. Click **Load unpacked** (Edge: *Load unpacked*, Opera: *Load unpacked extension*) and select the
+   `chess-insight` folder.
+4. Pin the ♟ icon (puzzle icon / Opera: cube icon in the sidebar or toolbar) and enter your chess.com username.
+
+**Several browsers:** load the *same* folder in each browser, then one update covers all of them.
+Games, analyses and settings are stored per browser; move them with *Settings → Data → Export/Import backup*.
+
+**Browser tips**
+- **Opera GX:** the CPU and RAM limiters in GX Control throttle Stockfish. Turn the CPU limiter off
+  (or raise it) for fast analysis.
+- **Edge:** sleeping tabs / efficiency mode pause background tabs, including a long analysis queue in the
+  dashboard. Keep the dashboard in front or exclude it under *Settings → System and performance*.
+
+### Add-on stores
+
+`webstore-chess-insight-vX.Y.Z.zip` from the release has `manifest.json` at the root and can be uploaded
+as-is to the Chrome Web Store, [Microsoft Edge Add-ons](https://partner.microsoft.com/dashboard/microsoftedge)
+or [Opera add-ons](https://addons.opera.com/developer/). Publishing needs your own developer account there;
+store installs update through the store, so the update script is not needed then.
+Build both packages yourself with `tools/build-release.ps1`.
 
 ### Automatic updates
 
-Chrome does not let an extension outside the Web Store replace its own files, so updates work in two parts:
+Browsers do not let an extension outside an add-on store replace its own files, so updates work in two parts:
 
 - The extension checks GitHub every few hours, shows "↑" on its icon when a new release exists,
   and reloads itself as soon as newer files are in its folder.

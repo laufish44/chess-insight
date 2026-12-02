@@ -1,5 +1,5 @@
 // Settings page.
-import { h, toast, download } from '../lib/util.js';
+import { h, toast, download, browserInfo } from '../lib/util.js';
 import { t, fmtNum } from '../lib/i18n.js';
 import { db, resetSettings, storageEstimate, DEFAULT_SETTINGS } from '../lib/storage.js';
 import { BOARD_THEMES, PIECE_SETS } from '../lib/board.js';
@@ -56,7 +56,8 @@ export async function render(root, params, app) {
         setting(t('engineDepth'), select('engineDepth', [['fast', t('depthFast')], ['normal', t('depthNormal')], ['deep', t('depthDeep')]])),
         setting(t('engineLines'), select('engineLines', [1, 2, 3, 4, 5].map(n => [n, n]))),
         setting(t('engineThreads'), num(st.engineThreads, v => save({ engineThreads: v }), 0, 16), t('threadsInfo', { v: defaultThreads() })),
-        h('div', { class: 'small muted', style: { marginTop: '6px' } }, 'Stockfish 19 (lite NNUE, WebAssembly) · GPL-3.0')),
+        browserTip(),
+        h('div', { class: 'small muted', style: { marginTop: '6px' } }, `Stockfish 19 (lite NNUE, WebAssembly) · GPL-3.0 · ${browserInfo().name}`)),
 
       h('div', { class: 'card' }, h('h2', {}, t('ccSettings')),
         h('div', { class: 'note' }, '🔒 ' + t('ccNote')),
@@ -92,6 +93,13 @@ export async function render(root, params, app) {
           h('button', { class: 'btn', onclick: async () => { appState.settings = await resetSettings(); await updateSettings({}); draw(); } }, t('resetSettings')))));
   }
 
+  /** Browser-specific performance hints (Opera GX limiters, Edge sleeping tabs). */
+  function browserTip() {
+    const b = browserInfo();
+    const key = b.key === 'operagx' ? 'tipOperaGx' : b.key === 'edge' ? 'tipEdge' : b.key === 'opera' ? 'tipOpera' : null;
+    return key ? h('div', { class: 'note', style: { marginTop: '10px' } }, '💡 ' + t(key)) : null;
+  }
+
   async function calibCard() {
     const { model, reviews } = await calibrationStatus();
     return h('div', { class: 'card' }, h('h2', {}, t('calibTitle')),
@@ -120,7 +128,8 @@ export async function render(root, params, app) {
         h('button', { class: 'btn', disabled: !hasChrome, onclick: async () => { status.textContent = '…'; show(await chrome.runtime.sendMessage({ type: 'check-update' })); } }, '⟳ ' + t('updateCheckNow')),
         h('a', { class: 'btn', href: 'https://github.com/laufish44/chess-insight/releases/latest', target: '_blank', rel: 'noopener' }, 'GitHub')),
       status,
-      h('div', { class: 'note', style: { marginTop: '10px' } }, t('updateHowTo'), h('pre', { style: { whiteSpace: 'pre-wrap', margin: '6px 0 0', fontSize: '12px' } }, cmd)));
+      h('div', { class: 'note', style: { marginTop: '10px' } }, t('updateHowTo'), h('pre', { style: { whiteSpace: 'pre-wrap', margin: '6px 0 0', fontSize: '12px' } }, cmd)),
+      h('div', { class: 'small muted', style: { marginTop: '8px' } }, t('updateBrowsers', { page: browserInfo().extPage })));
   }
 
   async function exportBackup() {

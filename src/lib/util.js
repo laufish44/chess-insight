@@ -101,6 +101,21 @@ export function toast(msg, ms = 2600) {
 
 export const isExtension = typeof chrome !== 'undefined' && !!chrome.runtime?.id;
 
+/**
+ * Which Chromium browser is this? The extension itself is identical in Chrome, Edge,
+ * Opera and Opera GX; only links (extensions page) and performance tips differ.
+ */
+export function browserInfo() {
+  const brands = (navigator.userAgentData?.brands || []).map(b => b.brand);
+  const ua = navigator.userAgent || '';
+  const has = re => brands.some(b => re.test(b));
+  if (has(/Opera GX/i) || /OPRGX|Edition GX/i.test(ua)) return { key: 'operagx', name: 'Opera GX', extPage: 'opera://extensions' };
+  if (has(/Opera/i) || /\bOPR\//.test(ua)) return { key: 'opera', name: 'Opera', extPage: 'opera://extensions' };
+  if (has(/Edge/i) || /\bEdg\//.test(ua)) return { key: 'edge', name: 'Microsoft Edge', extPage: 'edge://extensions' };
+  if (has(/Brave/i)) return { key: 'brave', name: 'Brave', extPage: 'brave://extensions' };
+  return { key: 'chrome', name: 'Chrome', extPage: 'chrome://extensions' };
+}
+
 export function extUrl(path) {
   return isExtension ? chrome.runtime.getURL(path) : new URL('../../' + path, import.meta.url).href;
 }
